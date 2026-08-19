@@ -1,0 +1,1471 @@
+import React, { useState, useMemo, useCallback, useEffect } from "react";
+import {
+  Leaf, Search, MapPin, Star, MessageCircle, Bell, User, Menu, X,
+  Plus, Trash2, Edit3, CheckCircle2, XCircle, Clock, Package,
+  TrendingUp, ShieldCheck, Sparkles, ChevronRight, ChevronLeft,
+  Camera, Filter, Home, ClipboardList, LayoutGrid, LogOut, Send,
+  ArrowRight, AlertCircle, Wheat, Sprout, Users, BarChart3, Gavel,
+  ShoppingBasket, Truck, PackageCheck, ThumbsUp
+} from "lucide-react";
+
+/* ============================================================
+   AGRICONNECT — Direct Farmer-to-Buyer Marketplace
+   Single-file prototype. Mock data / local state stands in for
+   Firebase Auth + Firestore + Storage. See `db` service object
+   at the bottom of the mock-data section — swap its methods for
+   real Firebase calls when credentials are available.
+   ============================================================ */
+
+/* ---------------------------- TOKENS ---------------------------- */
+// Palette: soil & harvest, not the generic SaaS green.
+// bark #2B3A2A (near-black green, text/nav), field #3F6B3E (primary),
+// sprout #8FBF6B (accent/success), harvest #D98C2B (gold, buyer accent),
+// husk #F6F1E4 (warm paper bg), clay #B4652A (warnings/soil accent)
+const T = {
+  bark: "#243024",
+  field: "#3F6B3E",
+  fieldDark: "#2E5230",
+  sprout: "#8FBF6B",
+  harvest: "#D98C2B",
+  husk: "#F6F1E4",
+  clay: "#B4652A",
+};
+
+/* Display face: Fraunces (warm, organic, high-contrast serif — reads "grown", not "SaaS").
+   Body/UI face: Inter, for legibility at small sizes across dashboards. */
+const FONT_LINK = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600;700;800&display=swap";
+const fontFace = { display: "'Fraunces', 'Georgia', serif", body: "'Inter', 'Segoe UI', sans-serif" };
+
+/* ---------------------------- MOCK DATA ---------------------------- */
+
+const FARMERS = [
+  { id: "f1", name: "Ramesh Patil", location: "Nashik, Maharashtra", lat: 19.9975, lng: 73.7898, rating: 4.6, reviews: 18, verified: true },
+  { id: "f2", name: "Suman Devi", location: "Nashik, Maharashtra", lat: 20.05, lng: 73.75, rating: 4.9, reviews: 31, verified: true },
+  { id: "f3", name: "Iqbal Sheikh", location: "Pune, Maharashtra", lat: 18.5204, lng: 73.8567, rating: 4.2, reviews: 9, verified: false },
+  { id: "f4", name: "Lakshmi Reddy", location: "Nashik, Maharashtra", lat: 19.93, lng: 73.82, rating: 4.7, reviews: 22, verified: true },
+];
+
+const BUYER_LOCATION = { lat: 19.9975, lng: 73.7898, label: "Nashik, Maharashtra" };
+
+const CATEGORIES = ["Vegetables", "Fruits", "Grains", "Pulses", "Dairy", "Spices", "Other"];
+const UNITS = ["kg", "quintal", "dozen", "litre", "piece"];
+
+const MARKET_PRICES = {
+  Tomatoes: 28, Onions: 33, Potatoes: 26, Wheat: 30, Bananas: 50, Rice: 42, Mangoes: 60,
+};
+
+function daysAgo(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+const INITIAL_LISTINGS = [
+  { id: "l1", farmerId: "f1", cropName: "Tomatoes", category: "Vegetables", quantity: 120, unit: "kg", pricePerUnit: 25, harvestDate: daysAgo(1), availabilityDate: daysAgo(0), pickupLocation: "Nashik, Maharashtra", description: "Vine-ripened, hand-picked this morning. Great for restaurants and retail.", photoUrl: "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?w=600&q=80", lat: 19.9975, lng: 73.7898, status: "Available", createdAt: daysAgo(1) },
+  { id: "l2", farmerId: "f2", cropName: "Onions", category: "Vegetables", quantity: 250, unit: "kg", pricePerUnit: 30, harvestDate: daysAgo(4), availabilityDate: daysAgo(0), pickupLocation: "Nashik, Maharashtra", description: "Well-cured, long shelf life. Bulk discounts for 100kg+.", photoUrl: "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?w=600&q=80", lat: 20.05, lng: 73.75, status: "Available", createdAt: daysAgo(4) },
+  { id: "l3", farmerId: "f4", cropName: "Potatoes", category: "Vegetables", quantity: 180, unit: "kg", pricePerUnit: 24, harvestDate: daysAgo(2), availabilityDate: daysAgo(0), pickupLocation: "Nashik, Maharashtra", description: "Table-grade potatoes, uniform size, low blemish.", photoUrl: "https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=600&q=80", lat: 19.93, lng: 73.82, status: "Available", createdAt: daysAgo(2) },
+  { id: "l4", farmerId: "f2", cropName: "Wheat", category: "Grains", quantity: 500, unit: "quintal", pricePerUnit: 32, harvestDate: daysAgo(10), availabilityDate: daysAgo(0), pickupLocation: "Nashik, Maharashtra", description: "Sharbati wheat, cleaned and dried. Ideal for flour mills.", photoUrl: "https://images.unsplash.com/photo-1595855759920-86582396756c?w=600&q=80", lat: 20.05, lng: 73.75, status: "Available", createdAt: daysAgo(10) },
+  { id: "l5", farmerId: "f3", cropName: "Bananas", category: "Fruits", quantity: 80, unit: "dozen", pricePerUnit: 45, harvestDate: daysAgo(3), availabilityDate: daysAgo(0), pickupLocation: "Pune, Maharashtra", description: "Robusta bananas, naturally ripened.", photoUrl: "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=600&q=80", lat: 18.5204, lng: 73.8567, status: "Reserved", createdAt: daysAgo(3) },
+  { id: "l6", farmerId: "f1", cropName: "Mangoes", category: "Fruits", quantity: 60, unit: "kg", pricePerUnit: 55, harvestDate: daysAgo(0), availabilityDate: daysAgo(0), pickupLocation: "Nashik, Maharashtra", description: "Fresh Kesar mangoes, picked today.", photoUrl: "https://images.unsplash.com/photo-1591073113125-e46713c829ed?w=600&q=80", lat: 19.9975, lng: 73.7898, status: "Available", createdAt: daysAgo(0) },
+];
+
+const INITIAL_ORDERS = [
+  { id: "o1", listingId: "l4", buyerId: "b1", farmerId: "f2", quantityRequested: 20, unit: "quintal", status: "Completed", message: "Need for our flour mill, monthly supply.", createdAt: daysAgo(15), pickupDate: daysAgo(12), buyerRated: true, rating: 5, review: "Fresh produce and good communication." },
+];
+
+const INITIAL_MESSAGES = {
+  f1: [
+    { from: "buyer", text: "Hi, are the tomatoes still available?", time: "9:02 AM" },
+    { from: "farmer", text: "Yes! 120kg fresh, picked this morning.", time: "9:05 AM" },
+  ],
+};
+
+/* Mock "current" buyer used across the buyer-facing screens */
+const CURRENT_BUYER = { id: "b1", name: "Meera Kulkarni", role: "buyer", location: BUYER_LOCATION.label };
+
+/* ---------------------------- SERVICE LAYER ----------------------------
+   Swap these for real Firestore/Auth/Storage calls later. Every screen
+   in this app talks to `db`, never to raw arrays, so the swap is isolated. */
+function useMockDb() {
+  const [listings, setListings] = useState(INITIAL_LISTINGS);
+  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const [messages, setMessages] = useState(INITIAL_MESSAGES);
+
+  const db = useMemo(() => ({
+    listings,
+    orders,
+    messages,
+    addListing: (listing) => setListings((prev) => [{ ...listing, id: "l" + (prev.length + 1) + "-" + Date.now(), createdAt: new Date().toISOString().slice(0, 10), status: "Available" }, ...prev]),
+    updateListingStatus: (id, status) => setListings((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l))),
+    deleteListing: (id) => setListings((prev) => prev.filter((l) => l.id !== id)),
+    adjustQuantity: (id, delta) => setListings((prev) => prev.map((l) => (l.id === id ? { ...l, quantity: Math.max(0, l.quantity + delta) } : l))),
+    addOrder: (order) => setOrders((prev) => [{ ...order, id: "o" + (prev.length + 1) + "-" + Date.now(), status: "Pending", createdAt: new Date().toISOString().slice(0, 10) }, ...prev]),
+    updateOrderStatus: (id, status) => setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o))),
+    rateOrder: (id, rating, review) => setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, buyerRated: true, rating, review } : o))),
+    sendMessage: (farmerId, from, text) =>
+      setMessages((prev) => ({
+        ...prev,
+        [farmerId]: [...(prev[farmerId] || []), { from, text, time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }],
+      })),
+  }), [listings, orders, messages]);
+
+  return db;
+}
+
+/* ---------------------------- HELPERS ---------------------------- */
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+function daysSince(dateStr) {
+  return Math.max(0, Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000));
+}
+
+function freshnessLabel(dateStr) {
+  const d = daysSince(dateStr);
+  if (d <= 1) return { label: "Harvested today", score: 1 };
+  if (d <= 3) return { label: `Harvested ${d}d ago`, score: 0.8 };
+  if (d <= 7) return { label: `Harvested ${d}d ago`, score: 0.5 };
+  return { label: `Harvested ${d}d ago`, score: 0.2 };
+}
+
+function farmerOf(id) {
+  return FARMERS.find((f) => f.id === id);
+}
+
+/** Smart Matching: match_score = w1*distance + w2*cropRelevance + w3*priceCompetitiveness + w4*freshness */
+function scoreListing(listing, query, buyerLoc) {
+  const dist = haversineKm(buyerLoc, listing);
+  const distanceScore = Math.max(0, 1 - dist / 50); // 0 at 50km+
+  const cropRelevance = !query
+    ? 0.5
+    : listing.cropName.toLowerCase().includes(query.toLowerCase())
+    ? 1
+    : listing.category.toLowerCase().includes(query.toLowerCase())
+    ? 0.4
+    : 0;
+  const avgPrice = MARKET_PRICES[listing.cropName] || listing.pricePerUnit * 1.1;
+  const priceCompetitiveness = Math.max(0, Math.min(1, (avgPrice - listing.pricePerUnit) / avgPrice + 0.5));
+  const freshness = freshnessLabel(listing.harvestDate).score;
+  const score = 0.35 * distanceScore + 0.3 * cropRelevance + 0.2 * priceCompetitiveness + 0.15 * freshness;
+  return { score, dist, priceCompetitiveness, freshness };
+}
+
+/* ---------------------------- COUNT-UP (hero stats) ---------------------------- */
+function useCountUp(target, durationMs = 1200) {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    let raf, start;
+    const step = (t) => {
+      if (!start) start = t;
+      const p = Math.min(1, (t - start) / durationMs);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setVal(Math.round(target * eased));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, durationMs]);
+  return val;
+}
+
+/* ---------------------------- SIGNATURE ELEMENT ----------------------------
+   "Where does ₹28 go?" — an interactive split of a typical produce rupee,
+   traditional chain vs. AgriConnect. This is the one thing the landing page
+   should be remembered by: it makes the core pitch (cut the middlemen,
+   pay farmers more) tangible instead of a headline claim. */
+function PriceJourney() {
+  const [mode, setMode] = useState("traditional");
+  const traditional = [
+    { label: "Farmer", value: 11, color: T.field },
+    { label: "Middleman", value: 6, color: "#C9A26B" },
+    { label: "Distributor", value: 4, color: "#B4652A" },
+    { label: "Retailer margin", value: 7, color: "#8A8567" },
+  ];
+  const direct = [
+    { label: "Farmer", value: 23, color: T.field },
+    { label: "AgriConnect fee", value: 2, color: T.harvest },
+    { label: "Logistics", value: 3, color: "#8A8567" },
+  ];
+  const data = mode === "traditional" ? traditional : direct;
+  const farmerShare = data[0].value;
+  return (
+    <Card className="p-6 sm:p-8">
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider" style={{ color: T.harvest }}>Where does ₹28 of tomatoes go?</p>
+          <p className="text-sm text-[#6B6552] mt-1">Same crop, same price shelf. Toggle the route it takes.</p>
+        </div>
+        <div className="flex rounded-full bg-[#F0EAD8] p-1 text-sm font-semibold">
+          <button onClick={() => setMode("traditional")} className={`px-4 py-1.5 rounded-full transition-all ${mode === "traditional" ? "bg-white shadow text-[#233123]" : "text-[#8A8567]"}`}>Traditional</button>
+          <button onClick={() => setMode("direct")} className={`px-4 py-1.5 rounded-full transition-all ${mode === "direct" ? "bg-white shadow text-[#233123]" : "text-[#8A8567]"}`}>AgriConnect</button>
+        </div>
+      </div>
+
+      <div className="h-10 w-full rounded-full overflow-hidden flex shadow-inner bg-[#F0EAD8]">
+        {data.map((d) => (
+          <div
+            key={d.label}
+            className="h-full flex items-center justify-center text-white text-xs font-bold transition-all duration-700 ease-out"
+            style={{ width: `${(d.value / 28) * 100}%`, background: d.color }}
+            title={`${d.label}: ₹${d.value}`}
+          >
+            {d.value >= 4 ? `₹${d.value}` : ""}
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+        {data.map((d) => (
+          <div key={d.label} className="flex items-center gap-2 text-xs font-medium text-[#4A4636]">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} /> {d.label} · ₹{d.value}
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 flex items-center gap-3 rounded-xl p-4" style={{ background: mode === "direct" ? "#E7F1E4" : "#F5E1D3" }}>
+        <span className="text-2xl font-extrabold" style={{ fontFamily: fontFace.display, color: mode === "direct" ? T.fieldDark : T.clay }}>₹{farmerShare}</span>
+        <span className="text-sm text-[#4A4636]">of every ₹28 reaches the farmer {mode === "direct" ? <b>on AgriConnect</b> : "the traditional way"} — {mode === "direct" ? "that's the whole point." : "try the toggle above."}</span>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------------------- REUSABLE UI ---------------------------- */
+
+function Button({ children, variant = "primary", size = "md", className = "", ...props }) {
+  const base = "inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none";
+  const sizes = { sm: "px-3 py-1.5 text-sm", md: "px-5 py-2.5 text-[15px]", lg: "px-7 py-3.5 text-base" };
+  const variants = {
+    primary: "text-white shadow-sm hover:brightness-105",
+    secondary: "bg-white text-[#2E5230] border-2 hover:bg-[#F6F1E4]",
+    ghost: "text-[#2E5230] hover:bg-[#EFEAD9]",
+    harvest: "text-white shadow-sm hover:brightness-105",
+    danger: "bg-red-50 text-red-600 hover:bg-red-100",
+  };
+  const style =
+    variant === "primary"
+      ? { background: `linear-gradient(135deg, ${T.field}, ${T.fieldDark})` }
+      : variant === "harvest"
+      ? { background: T.harvest }
+      : variant === "secondary"
+      ? { borderColor: T.field }
+      : {};
+  return (
+    <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} style={style} {...props}>
+      {children}
+    </button>
+  );
+}
+
+function Badge({ children, tone = "field" }) {
+  const tones = {
+    field: { background: "#E7F1E4", color: T.fieldDark },
+    harvest: { background: "#FBEBD3", color: "#8A5A17" },
+    clay: { background: "#F5E1D3", color: T.clay },
+    gray: { background: "#EFEFEF", color: "#555" },
+    red: { background: "#FDE7E7", color: "#B23A3A" },
+  };
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold" style={tones[tone]}>
+      {children}
+    </span>
+  );
+}
+
+function Card({ children, className = "", ...props }) {
+  return (
+    <div className={`bg-white rounded-2xl border border-[#E9E3D3] shadow-[0_1px_3px_rgba(0,0,0,0.04)] ${className}`} {...props}>
+      {children}
+    </div>
+  );
+}
+
+function Input({ label, ...props }) {
+  return (
+    <label className="block">
+      {label && <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">{label}</span>}
+      <input
+        className="w-full rounded-xl border border-[#DCD5C0] bg-white px-4 py-2.5 text-[15px] outline-none focus:ring-2 focus:ring-[#8FBF6B] focus:border-[#3F6B3E] transition-shadow"
+        {...props}
+      />
+    </label>
+  );
+}
+
+function TextArea({ label, ...props }) {
+  return (
+    <label className="block">
+      {label && <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">{label}</span>}
+      <textarea
+        className="w-full rounded-xl border border-[#DCD5C0] bg-white px-4 py-2.5 text-[15px] outline-none focus:ring-2 focus:ring-[#8FBF6B] focus:border-[#3F6B3E] transition-shadow"
+        {...props}
+      />
+    </label>
+  );
+}
+
+function Select({ label, options, ...props }) {
+  return (
+    <label className="block">
+      {label && <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">{label}</span>}
+      <select
+        className="w-full rounded-xl border border-[#DCD5C0] bg-white px-4 py-2.5 text-[15px] outline-none focus:ring-2 focus:ring-[#8FBF6B] focus:border-[#3F6B3E] transition-shadow"
+        {...props}
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Modal({ open, onClose, title, children, wide }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4" onClick={onClose}>
+      <div
+        className={`bg-white w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} rounded-t-3xl sm:rounded-3xl p-6 max-h-[90vh] overflow-y-auto animate-[slideup_0.2s_ease]`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-bold text-[#2B3A2A]">{title}</h3>
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-[#F6F1E4]"><X size={18} /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Toast({ toast }) {
+  if (!toast) return null;
+  return (
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl shadow-lg text-white text-sm font-semibold flex items-center gap-2 animate-[slideup_0.2s_ease]" style={{ background: toast.type === "error" ? "#B23A3A" : T.fieldDark }}>
+      {toast.type === "error" ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+      {toast.text}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon = Sprout, title, subtitle, cta }) {
+  return (
+    <div className="flex flex-col items-center justify-center text-center py-16 px-6">
+      <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style={{ background: "#E7F1E4" }}>
+        <Icon size={28} color={T.field} />
+      </div>
+      <p className="font-bold text-[#2B3A2A] mb-1">{title}</p>
+      {subtitle && <p className="text-sm text-[#6B6552] mb-4 max-w-xs">{subtitle}</p>}
+      {cta}
+    </div>
+  );
+}
+
+function Skeleton({ className = "" }) {
+  return <div className={`animate-pulse bg-[#EDE7D6] rounded-xl ${className}`} />;
+}
+
+function RatingStars({ rating, size = 14 }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star key={i} size={size} fill={i <= Math.round(rating) ? T.harvest : "none"} color={T.harvest} strokeWidth={1.5} />
+      ))}
+    </div>
+  );
+}
+
+function StatusTracker({ status }) {
+  const steps = ["Pending", "Confirmed", "Picked Up / Delivered", "Completed"];
+  const labels = ["Request Sent", "Confirmed", "Picked Up / Delivered", "Completed"];
+  const idx = status === "Declined" ? -1 : steps.indexOf(status === "Pending" ? "Pending" : status);
+  const activeIdx = status === "Completed" ? 3 : status === "Confirmed" ? 1 : status === "Pending" ? 0 : -1;
+  if (status === "Declined") {
+    return (
+      <div className="flex items-center gap-2 text-red-600 text-sm font-semibold"><XCircle size={16} /> Request declined</div>
+    );
+  }
+  return (
+    <div className="flex sm:flex-row flex-col gap-3 sm:gap-0 sm:items-center w-full">
+      {labels.map((label, i) => (
+        <React.Fragment key={label}>
+          <div className="flex sm:flex-col items-center sm:items-center gap-2 sm:gap-1 sm:flex-1">
+            <div
+              className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+              style={{
+                background: i <= activeIdx ? T.field : "#EFEAD9",
+                color: i <= activeIdx ? "white" : "#9C9578",
+              }}
+            >
+              {i < activeIdx ? <CheckCircle2 size={14} /> : i + 1}
+            </div>
+            <span className={`text-xs font-medium sm:text-center ${i <= activeIdx ? "text-[#2B3A2A]" : "text-[#9C9578]"}`}>{label}</span>
+          </div>
+          {i < labels.length - 1 && (
+            <div className="hidden sm:block flex-1 h-0.5 mx-1" style={{ background: i < activeIdx ? T.field : "#EFEAD9" }} />
+          )}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------------------- NAVBAR ---------------------------- */
+function Logo({ dark }) {
+  return (
+    <div className="flex items-center gap-2 text-xl" style={{ color: dark ? "white" : T.bark, fontFamily: fontFace.display, fontWeight: 600 }}>
+      <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: `linear-gradient(135deg, ${T.field}, ${T.fieldDark})` }}>
+        <Leaf size={18} color="white" />
+      </span>
+      AgriConnect
+    </div>
+  );
+}
+
+function PublicNavbar({ go }) {
+  const [open, setOpen] = useState(false);
+  const links = [
+    ["Home", "landing"],
+    ["Browse Produce", "buyerDashboard"],
+    ["How It Works", "landing#how"],
+    ["About", "landing#about"],
+  ];
+  return (
+    <header className="sticky top-0 z-40 bg-[#FBF9F2]/90 backdrop-blur border-b border-[#EFE9D6]">
+      <div className="max-w-6xl mx-auto flex items-center justify-between px-5 py-3.5">
+        <button onClick={() => go("landing")}><Logo /></button>
+        <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#4A4636]">
+          {links.map(([l, target]) => (
+            <button key={l} onClick={() => go(target.split("#")[0])} className="hover:text-[#2E5230] transition-colors">{l}</button>
+          ))}
+        </nav>
+        <div className="hidden md:flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => go("login")}>Login</Button>
+          <Button size="sm" onClick={() => go("signup")}>Get Started</Button>
+        </div>
+        <button className="md:hidden p-2" onClick={() => setOpen(!open)}>{open ? <X size={22} /> : <Menu size={22} />}</button>
+      </div>
+      {open && (
+        <div className="md:hidden px-5 pb-4 flex flex-col gap-3 border-t border-[#EFE9D6] pt-3">
+          {links.map(([l, target]) => (
+            <button key={l} className="text-left font-semibold text-[#4A4636]" onClick={() => { go(target.split("#")[0]); setOpen(false); }}>{l}</button>
+          ))}
+          <Button size="sm" variant="secondary" onClick={() => go("login")}>Login</Button>
+          <Button size="sm" onClick={() => go("signup")}>Get Started</Button>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/* ---------------------------- LANDING PAGE ---------------------------- */
+function LandingPage({ go }) {
+  const farmers = useCountUp(2400);
+  const priceGain = useCountUp(18);
+  return (
+    <div className="bg-[#FBF9F2]">
+      <PublicNavbar go={go} />
+
+      {/* HERO */}
+      <section className="relative overflow-hidden">
+        <div
+          className="absolute inset-0 -z-10 opacity-[0.35] pointer-events-none"
+          style={{
+            backgroundImage: `radial-gradient(circle, #C9C2A3 1px, transparent 1px)`,
+            backgroundSize: "22px 22px",
+            maskImage: "radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%)",
+          }}
+        />
+        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full -z-10 opacity-20 blur-3xl" style={{ background: T.sprout }} />
+        <div className="absolute top-40 -left-24 w-72 h-72 rounded-full -z-10 opacity-20 blur-3xl" style={{ background: T.harvest }} />
+
+        <div className="max-w-6xl mx-auto px-5 pt-16 pb-16 grid md:grid-cols-2 gap-10 items-center">
+          <div className="animate-[fadeUp_0.6s_ease_both]">
+            <Badge tone="field"><Sprout size={12} /> Direct from farm</Badge>
+            <h1 className="mt-4 text-[2.75rem] sm:text-6xl leading-[1.02] text-[#233123]" style={{ fontFamily: fontFace.display, fontWeight: 600, letterSpacing: "-0.02em" }}>
+              From farm to buyer.<br />Direct. Fair. <span style={{ color: T.field, fontStyle: "italic" }}>Simple.</span>
+            </h1>
+            <p className="mt-5 text-lg text-[#5A5645] max-w-md">
+              Connect directly with farmers and buyers. Get fresher produce at fair prices while helping farmers earn more.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Button size="lg" onClick={() => go("buyerDashboard")} className="group">Find Fresh Produce <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" /></Button>
+              <Button size="lg" variant="secondary" onClick={() => go("signup")}>Sell Your Produce</Button>
+            </div>
+            <div className="mt-9 flex items-center gap-8 text-sm text-[#6B6552]">
+              <div><span className="font-extrabold text-[#233123] text-2xl" style={{ fontFamily: fontFace.display }}>{farmers.toLocaleString()}+</span><br />farmers onboard</div>
+              <div className="w-px h-9 bg-[#E2DAC2]" />
+              <div><span className="font-extrabold text-[#233123] text-2xl" style={{ fontFamily: fontFace.display }}>{priceGain}%</span><br />avg. price gain</div>
+            </div>
+          </div>
+          <div className="relative animate-[fadeUp_0.6s_ease_0.1s_both]">
+            <div className="absolute -inset-3 rounded-[2rem] -z-10" style={{ background: `linear-gradient(135deg, ${T.sprout}55, ${T.harvest}33)` }} />
+            <img src="https://images.unsplash.com/photo-1500937386664-56d1dfef3854?w=800&q=80" alt="Sunlit farmland with fresh produce" className="rounded-3xl w-full h-80 object-cover shadow-xl" />
+            <Card className="absolute -bottom-6 -left-6 hidden sm:flex p-4 items-center gap-3 max-w-[230px] shadow-lg">
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "#E7F1E4" }}>
+                <Sparkles size={18} color={T.field} />
+              </div>
+              <p className="text-xs font-semibold text-[#2B3A2A]">Tomatoes matched to a buyer 3.2km away in 40 seconds</p>
+            </Card>
+            <Card className="absolute -top-5 -right-4 hidden sm:flex p-3 items-center gap-2 shadow-lg">
+              <RatingStars rating={4.9} size={12} />
+              <span className="text-xs font-bold text-[#233123]">4.9 farmer trust score</span>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* PROBLEM */}
+      <section className="bg-white border-y border-[#EFE9D6] py-16" id="about">
+        <div className="max-w-5xl mx-auto px-5">
+          <div className="text-center">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#233123]" style={{ fontFamily: fontFace.display }}>Middlemen eat into everyone's margin</h2>
+            <p className="mt-3 text-[#6B6552] max-w-xl mx-auto">Farmers often depend on multiple middlemen, reducing what they earn while raising the final price for buyers.</p>
+
+            <div className="mt-8 flex flex-col gap-4 items-center">
+              <div className="flex items-center gap-2 flex-wrap justify-center text-sm font-semibold text-[#8A5A17]">
+                {["Farmer", "Middleman", "Distributor", "Retailer", "Buyer"].map((s, i, arr) => (
+                  <React.Fragment key={s}>
+                    <span className="px-3 py-1.5 rounded-lg bg-[#FBEBD3]">{s}</span>
+                    {i < arr.length - 1 && <ChevronRight size={16} className="text-[#C9A26B]" />}
+                  </React.Fragment>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap justify-center text-sm font-bold text-white">
+                {["Farmer", "AgriConnect", "Buyer"].map((s, i, arr) => (
+                  <React.Fragment key={s}>
+                    <span className="px-4 py-1.5 rounded-lg" style={{ background: T.field }}>{s}</span>
+                    {i < arr.length - 1 && <ChevronRight size={16} color={T.field} />}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Signature interactive element */}
+          <div className="mt-10 max-w-2xl mx-auto">
+            <PriceJourney />
+          </div>
+
+          <div className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[["Better farmer earnings", TrendingUp], ["Fairer prices", ShoppingBasket], ["Fresher produce", Leaf], ["Direct communication", MessageCircle]].map(([t, Icon]) => (
+              <Card key={t} className="p-4 hover:-translate-y-0.5 hover:shadow-md transition-all">
+                <Icon size={18} color={T.field} />
+                <p className="mt-2 text-sm font-semibold text-[#2B3A2A]">{t}</p>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* HOW IT WORKS */}
+      <section className="max-w-6xl mx-auto px-5 py-16" id="how">
+        <h2 className="text-2xl sm:text-3xl text-[#233123] text-center" style={{ fontFamily: fontFace.display, fontWeight: 600 }}>How it works</h2>
+        <div className="mt-10 grid md:grid-cols-2 gap-8">
+          {[
+            { title: "For Farmers", icon: Sprout, steps: ["Create an account", "Add your produce", "Set quantity and price", "Receive buyer requests", "Confirm the order"] },
+            { title: "For Buyers", icon: ShoppingBasket, steps: ["Create an account", "Search nearby produce", "Compare prices", "Send an order request", "Arrange pickup/delivery"] },
+          ].map(({ title, icon: Icon, steps }) => (
+            <Card key={title} className="p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <Icon size={20} color={T.field} />
+                <h3 className="font-bold text-lg text-[#233123]">{title}</h3>
+              </div>
+              <ol className="space-y-3">
+                {steps.map((s, i) => (
+                  <li key={s} className="flex items-start gap-3 text-sm text-[#4A4636]">
+                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style={{ background: "#E7F1E4", color: T.fieldDark }}>{i + 1}</span>
+                    {s}
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* FEATURES */}
+      <section className="bg-white border-y border-[#EFE9D6] py-16">
+        <div className="max-w-6xl mx-auto px-5">
+          <h2 className="text-2xl sm:text-3xl text-[#233123] text-center" style={{ fontFamily: fontFace.display, fontWeight: 600 }}>Built for the whole journey</h2>
+          <div className="mt-10 grid sm:grid-cols-2 md:grid-cols-3 gap-5">
+            {[
+              [MapPin, "Nearby Produce", "See what's growing closest to you first."],
+              [TrendingUp, "Fair Pricing", "Compare against local market averages."],
+              [Sprout, "Direct Farmer Connection", "No brokers in the conversation."],
+              [Sparkles, "Smart Matching", "Ranked by distance, price and freshness."],
+              [MessageCircle, "Direct Communication", "Message a farmer before you commit."],
+              [ShieldCheck, "Trusted Sellers", "Verified farmers, rated by real buyers."],
+            ].map(([Icon, t, d]) => (
+              <Card key={t} className="p-5">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: "#E7F1E4" }}>
+                  <Icon size={18} color={T.field} />
+                </div>
+                <p className="font-bold text-[#233123]">{t}</p>
+                <p className="text-sm text-[#6B6552] mt-1">{d}</p>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="py-16 px-5 text-center" style={{ background: `linear-gradient(135deg, ${T.field}, ${T.fieldDark})` }}>
+        <h2 className="text-2xl sm:text-3xl text-white" style={{ fontFamily: fontFace.display, fontWeight: 600 }}>Ready to make farm-to-market simpler?</h2>
+        <p className="text-white/80 mt-2">Cut out the middlemen. Put more money directly in farmers' pockets.</p>
+        <div className="mt-6 flex flex-wrap gap-3 justify-center">
+          <Button size="lg" variant="secondary" className="!bg-white" onClick={() => go("signup")}>Join as Farmer</Button>
+          <Button size="lg" variant="secondary" className="!bg-white" onClick={() => go("signup")}>Join as Buyer</Button>
+        </div>
+      </section>
+
+      <footer className="py-8 text-center text-sm text-[#8A8567]">
+        <Logo /> <p className="mt-3">© 2026 AgriConnect. Cut out the middlemen.</p>
+      </footer>
+    </div>
+  );
+}
+
+/* ---------------------------- AUTH ---------------------------- */
+function AuthShell({ children, title, subtitle }) {
+  return (
+    <div className="min-h-screen bg-[#FBF9F2] flex items-center justify-center p-5">
+      <Card className="w-full max-w-md p-7">
+        <div className="mb-6 text-center">
+          <div className="inline-flex"><Logo /></div>
+          <h2 className="mt-5 text-xl font-extrabold text-[#233123]">{title}</h2>
+          {subtitle && <p className="text-sm text-[#6B6552] mt-1">{subtitle}</p>}
+        </div>
+        {children}
+      </Card>
+    </div>
+  );
+}
+
+function LoginPage({ go, login }) {
+  const [role, setRole] = useState("farmer");
+  return (
+    <AuthShell title="Welcome back" subtitle="Log in to continue to AgriConnect">
+      <div className="space-y-4">
+        <Input label="Email" type="email" placeholder="you@example.com" defaultValue="demo@agriconnect.app" />
+        <Input label="Password" type="password" placeholder="••••••••" defaultValue="demo1234" />
+        <div>
+          <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">I am a:</span>
+          <div className="grid grid-cols-2 gap-3">
+            {[["farmer", "👨‍🌾 Farmer"], ["buyer", "🛒 Buyer"]].map(([val, label]) => (
+              <button key={val} onClick={() => setRole(val)} className={`rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${role === val ? "border-[#3F6B3E] bg-[#E7F1E4] text-[#2E5230]" : "border-[#DCD5C0] text-[#6B6552]"}`}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <Button className="w-full" size="lg" onClick={() => login(role)}>Log In</Button>
+        <p className="text-center text-sm text-[#6B6552]">No account? <button className="font-semibold text-[#2E5230]" onClick={() => go("signup")}>Sign up</button></p>
+      </div>
+    </AuthShell>
+  );
+}
+
+function SignupPage({ go, login }) {
+  const [role, setRole] = useState("farmer");
+  return (
+    <AuthShell title="Create your account" subtitle="Join farmers and buyers trading directly">
+      <div className="space-y-4">
+        <Input label="Full Name" placeholder="Your name" />
+        <Input label="Phone Number" placeholder="+91 98765 43210" />
+        <Input label="Email" type="email" placeholder="you@example.com" />
+        <Input label="Password" type="password" placeholder="Create a password" />
+        <Input label="Location" placeholder="City, State" />
+        <div>
+          <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">I am a:</span>
+          <div className="grid grid-cols-2 gap-3">
+            {[["farmer", "👨‍🌾 Farmer"], ["buyer", "🛒 Buyer"]].map(([val, label]) => (
+              <button key={val} onClick={() => setRole(val)} className={`rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${role === val ? "border-[#3F6B3E] bg-[#E7F1E4] text-[#2E5230]" : "border-[#DCD5C0] text-[#6B6552]"}`}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <Button className="w-full" size="lg" onClick={() => login(role)}>Create Account</Button>
+        <p className="text-center text-sm text-[#6B6552]">Already have an account? <button className="font-semibold text-[#2E5230]" onClick={() => go("login")}>Log in</button></p>
+      </div>
+    </AuthShell>
+  );
+}
+
+/* ---------------------------- APP SHELL (post-login) ---------------------------- */
+function AppShell({ role, page, go, onLogout, children, badgeCount = 0 }) {
+  const farmerNav = [
+    ["Dashboard", "farmerDashboard", Home],
+    ["My Listings", "myListings", LayoutGrid],
+    ["Add Produce", "addProduce", Plus],
+    ["Order Requests", "farmerOrders", ClipboardList],
+    ["Messages", "messages", MessageCircle],
+  ];
+  const buyerNav = [
+    ["Browse", "buyerDashboard", Home],
+    ["My Orders", "myOrders", ClipboardList],
+    ["Messages", "messages", MessageCircle],
+  ];
+  const nav = role === "farmer" ? farmerNav : role === "admin" ? [["Overview", "admin", BarChart3]] : buyerNav;
+
+  return (
+    <div className="min-h-screen bg-[#FBF9F2] flex">
+      {/* Sidebar (desktop) */}
+      <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-[#EFE9D6] bg-white p-5">
+        <button onClick={() => go("landing")}><Logo /></button>
+        <nav className="mt-8 flex flex-col gap-1">
+          {nav.map(([label, target, Icon]) => (
+            <button
+              key={target}
+              onClick={() => go(target)}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${page === target ? "text-white" : "text-[#4A4636] hover:bg-[#F6F1E4]"}`}
+              style={page === target ? { background: T.field } : {}}
+            >
+              <Icon size={17} /> {label}
+              {target === "farmerOrders" && badgeCount > 0 && <span className="ml-auto text-xs bg-[#D98C2B] text-white rounded-full px-1.5">{badgeCount}</span>}
+            </button>
+          ))}
+          <button onClick={() => go("profile")} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold ${page === "profile" ? "text-white" : "text-[#4A4636] hover:bg-[#F6F1E4]"}`} style={page === "profile" ? { background: T.field } : {}}>
+            <User size={17} /> Profile
+          </button>
+        </nav>
+        <button onClick={onLogout} className="mt-auto flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#B23A3A] hover:bg-red-50">
+          <LogOut size={17} /> Log out
+        </button>
+      </aside>
+
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Mobile top bar */}
+        <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-[#EFE9D6] sticky top-0 z-30">
+          <Logo />
+          <button onClick={onLogout} className="p-2 text-[#B23A3A]"><LogOut size={18} /></button>
+        </div>
+
+        <main className="flex-1 pb-20 md:pb-8">{children}</main>
+
+        {/* Mobile bottom nav */}
+        <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-[#EFE9D6] flex justify-around py-2 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+          {nav.map(([label, target, Icon]) => (
+            <button key={target} onClick={() => go(target)} className="flex flex-col items-center gap-1 px-3 py-1 relative">
+              <span className="w-9 h-6 rounded-full flex items-center justify-center transition-all" style={{ background: page === target ? "#E7F1E4" : "transparent" }}>
+                <Icon size={18} color={page === target ? T.fieldDark : "#9C9578"} />
+              </span>
+              <span className="text-[10px] font-semibold" style={{ color: page === target ? T.fieldDark : "#9C9578" }}>{label.split(" ")[0]}</span>
+              {target === "farmerOrders" && badgeCount > 0 && <span className="absolute top-0 right-2 w-2 h-2 rounded-full bg-[#D98C2B]" />}
+            </button>
+          ))}
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+function PageHeader({ title, subtitle, right }) {
+  return (
+    <div className="px-5 md:px-8 pt-6 pb-4 flex items-start justify-between gap-4 flex-wrap animate-[fadeUp_0.4s_ease_both]">
+      <div>
+        <h1 className="text-[1.75rem] text-[#233123]" style={{ fontFamily: fontFace.display, fontWeight: 600 }}>{title}</h1>
+        {subtitle && <p className="text-sm text-[#6B6552] mt-1">{subtitle}</p>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+/* ---------------------------- FARMER DASHBOARD ---------------------------- */
+function FarmerDashboard({ db, farmer, go }) {
+  const myListings = db.listings.filter((l) => l.farmerId === farmer.id);
+  const myOrders = db.orders.filter((o) => o.farmerId === farmer.id);
+  const stats = [
+    ["Active Listings", myListings.filter((l) => l.status === "Available").length, Package],
+    ["Pending Requests", myOrders.filter((o) => o.status === "Pending").length, Clock],
+    ["Confirmed Orders", myOrders.filter((o) => o.status === "Confirmed").length, CheckCircle2],
+    ["Completed Orders", myOrders.filter((o) => o.status === "Completed").length, PackageCheck],
+  ];
+  return (
+    <div>
+      <PageHeader title={`Good morning, ${farmer.name.split(" ")[0]} 👋`} subtitle="Here's how your produce is doing today." />
+      <div className="px-5 md:px-8 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {stats.map(([label, val, Icon]) => (
+          <Card key={label} className="p-4 hover:-translate-y-0.5 hover:shadow-md transition-all">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center mb-3" style={{ background: "#E7F1E4" }}><Icon size={16} color={T.field} /></div>
+            <p className="text-2xl" style={{ fontFamily: fontFace.display, fontWeight: 700, color: T.bark }}>{val}</p>
+            <p className="text-xs text-[#6B6552] mt-0.5">{label}</p>
+          </Card>
+        ))}
+      </div>
+
+      <div className="px-5 md:px-8 mt-8 flex items-center justify-between">
+        <h2 className="font-bold text-[#233123]">Your recent listings</h2>
+        <Button size="sm" onClick={() => go("addProduce")}><Plus size={15} /> Add Produce</Button>
+      </div>
+      <div className="px-5 md:px-8 mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {myListings.slice(0, 3).map((l) => <ListingCardFarmer key={l.id} listing={l} db={db} />)}
+        {myListings.length === 0 && (
+          <div className="col-span-full">
+            <EmptyState title="No produce listings yet 🌱" subtitle="Add your first crop and buyers nearby will see it instantly." cta={<Button onClick={() => go("addProduce")}><Plus size={15} /> Add Produce</Button>} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- ADD PRODUCE ---------------------------- */
+function AddProducePage({ db, farmer, go, toast }) {
+  const [form, setForm] = useState({
+    cropName: "", category: "Vegetables", quantity: "", unit: "kg", pricePerUnit: "",
+    harvestDate: "", availabilityDate: "", pickupLocation: farmer.location || "", description: "",
+  });
+  const [photo, setPhoto] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const onPhoto = (e) => {
+    const file = e.target.files?.[0];
+    if (file) setPhoto(URL.createObjectURL(file));
+  };
+
+  const publish = () => {
+    if (!form.cropName || !form.quantity || !form.pricePerUnit) {
+      toast("Fill in crop name, quantity and price.", "error");
+      return;
+    }
+    db.addListing({
+      ...form,
+      farmerId: farmer.id,
+      quantity: Number(form.quantity),
+      pricePerUnit: Number(form.pricePerUnit),
+      photoUrl: photo || "https://images.unsplash.com/photo-1592841200221-a6898f307baa?w=600&q=80",
+      lat: farmerOf(farmer.id)?.lat || BUYER_LOCATION.lat,
+      lng: farmerOf(farmer.id)?.lng || BUYER_LOCATION.lng,
+    });
+    setSubmitted(true);
+    toast("Listing published!");
+  };
+
+  if (submitted) {
+    return (
+      <div className="px-5 md:px-8 py-10">
+        <Card className="p-10 text-center max-w-lg mx-auto">
+          <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4" style={{ background: "#E7F1E4" }}><CheckCircle2 size={26} color={T.field} /></div>
+          <h2 className="font-bold text-lg text-[#233123]">Your produce is now visible to nearby buyers.</h2>
+          <div className="mt-6 flex gap-3 justify-center">
+            <Button variant="secondary" onClick={() => { setSubmitted(false); setForm({ cropName: "", category: "Vegetables", quantity: "", unit: "kg", pricePerUnit: "", harvestDate: "", availabilityDate: "", pickupLocation: farmer.location || "", description: "" }); setPhoto(null); }}>Add Another</Button>
+            <Button onClick={() => go("myListings")}>View My Listings</Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader title="Add Produce" subtitle="A clear listing helps buyers find and trust your crop faster." />
+      <div className="px-5 md:px-8 max-w-3xl">
+        <Card className="p-6 space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Input label="Crop Name" placeholder="e.g. Tomatoes" value={form.cropName} onChange={set("cropName")} />
+            <Select label="Category" options={CATEGORIES} value={form.category} onChange={set("category")} />
+          </div>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <Input label="Quantity Available" type="number" placeholder="100" value={form.quantity} onChange={set("quantity")} />
+            <Select label="Unit" options={UNITS} value={form.unit} onChange={set("unit")} />
+            <Input label="Price per Unit (₹)" type="number" placeholder="25" value={form.pricePerUnit} onChange={set("pricePerUnit")} />
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Input label="Harvest Date" type="date" value={form.harvestDate} onChange={set("harvestDate")} />
+            <Input label="Availability Date" type="date" value={form.availabilityDate} onChange={set("availabilityDate")} />
+          </div>
+          <Input label="Pickup Location" placeholder="City, State" value={form.pickupLocation} onChange={set("pickupLocation")} />
+          <TextArea label="Description" rows={3} placeholder="Tell buyers about quality, freshness, handling..." value={form.description} onChange={set("description")} />
+          <div>
+            <span className="block text-sm font-semibold text-[#2B3A2A] mb-1.5">Photo</span>
+            <label className="flex items-center gap-4 border-2 border-dashed border-[#DCD5C0] rounded-xl p-4 cursor-pointer hover:border-[#3F6B3E] transition-colors">
+              {photo ? <img src={photo} alt="Preview" className="w-16 h-16 rounded-lg object-cover" /> : <div className="w-16 h-16 rounded-lg bg-[#F6F1E4] flex items-center justify-center"><Camera size={20} color={T.field} /></div>}
+              <span className="text-sm text-[#6B6552]">{photo ? "Change photo" : "Upload a photo of your produce"}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+            </label>
+          </div>
+          <Button size="lg" className="w-full sm:w-auto" onClick={publish}>Publish Listing</Button>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- LISTING CARD (farmer view) ---------------------------- */
+function ListingCardFarmer({ listing, db }) {
+  const statusTone = { Available: "field", Reserved: "harvest", "Sold Out": "gray" }[listing.status];
+  return (
+    <Card className="overflow-hidden hover:shadow-md transition-shadow">
+      <img src={listing.photoUrl} alt={listing.cropName} className="h-36 w-full object-cover" />
+      <div className="p-4">
+        <div className="flex items-start justify-between">
+          <p className="font-bold text-[#233123]">{listing.cropName}</p>
+          <Badge tone={statusTone}>{listing.status}</Badge>
+        </div>
+        <p className="text-sm text-[#6B6552] mt-1">{listing.quantity} {listing.unit} · ₹{listing.pricePerUnit}/{listing.unit}</p>
+        <p className="text-xs text-[#8A8567] mt-1 flex items-center gap-1"><MapPin size={12} /> {listing.pickupLocation}</p>
+        <p className="text-xs text-[#8A8567] mt-0.5">{freshnessLabel(listing.harvestDate).label}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary"><Edit3 size={13} /> Edit</Button>
+          {listing.status !== "Reserved" && <Button size="sm" variant="ghost" onClick={() => db.updateListingStatus(listing.id, "Reserved")}>Mark Reserved</Button>}
+          {listing.status !== "Sold Out" && <Button size="sm" variant="ghost" onClick={() => db.updateListingStatus(listing.id, "Sold Out")}>Sold Out</Button>}
+          <Button size="sm" variant="danger" onClick={() => db.deleteListing(listing.id)}><Trash2 size={13} /></Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------------------- MY LISTINGS ---------------------------- */
+function MyListingsPage({ db, farmer, go }) {
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const mine = db.listings.filter((l) => l.farmerId === farmer.id);
+  const filtered = mine.filter((l) => (statusFilter === "All" || l.status === statusFilter) && l.cropName.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div>
+      <PageHeader title="My Listings" subtitle={`${mine.length} produce listing${mine.length !== 1 ? "s" : ""}`} right={<Button onClick={() => go("addProduce")}><Plus size={15} /> Add Produce</Button>} />
+      <div className="px-5 md:px-8 flex flex-wrap gap-3 mb-5">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9C9578]" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your listings..." className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#DCD5C0] bg-white text-sm outline-none focus:ring-2 focus:ring-[#8FBF6B]" />
+        </div>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-xl border border-[#DCD5C0] bg-white px-3 py-2.5 text-sm">
+          {["All", "Available", "Reserved", "Sold Out"].map((s) => <option key={s}>{s}</option>)}
+        </select>
+      </div>
+      <div className="px-5 md:px-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filtered.map((l) => <ListingCardFarmer key={l.id} listing={l} db={db} />)}
+      </div>
+      {filtered.length === 0 && <EmptyState title="No matching listings" subtitle="Try a different search or filter." />}
+    </div>
+  );
+}
+
+/* ---------------------------- BUYER DASHBOARD / BROWSE ---------------------------- */
+function MatchMeter({ matchInfo }) {
+  const pct = Math.round(matchInfo.score * 100);
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center justify-between text-[10px] font-bold text-[#8A8567] mb-1">
+        <span>MATCH SCORE</span><span style={{ color: T.fieldDark }}>{pct}%</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-[#EFEAD9] overflow-hidden">
+        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${T.sprout}, ${T.field})` }} />
+      </div>
+    </div>
+  );
+}
+
+function ListingCardBuyer({ listing, isBestMatch, matchInfo, onOpen }) {
+  const farmer = farmerOf(listing.farmerId);
+  const fresh = freshnessLabel(listing.harvestDate);
+  return (
+    <Card
+      className={`overflow-hidden hover:-translate-y-1 hover:shadow-lg transition-all cursor-pointer ${isBestMatch ? "ring-2 ring-offset-2 ring-offset-[#FBF9F2]" : ""}`}
+      style={isBestMatch ? { "--tw-ring-color": T.harvest } : {}}
+      onClick={onOpen}
+    >
+      <div className="relative">
+        <img src={listing.photoUrl} alt={listing.cropName} className="h-40 w-full object-cover" />
+        {isBestMatch && (
+          <span className="absolute top-2.5 left-2.5 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow" style={{ background: T.harvest }}>
+            <Sparkles size={12} /> Best Match
+          </span>
+        )}
+        <span className="absolute top-2.5 right-2.5 bg-white/95 text-[#2E5230] text-xs font-bold px-2 py-1 rounded-full flex items-center gap-1 shadow">
+          <MapPin size={11} /> {matchInfo.dist.toFixed(1)} km
+        </span>
+      </div>
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <p className="font-bold text-[#233123]">{listing.cropName}</p>
+          <p className="font-extrabold text-[#233123]">₹{listing.pricePerUnit}<span className="text-xs font-medium text-[#8A8567]">/{listing.unit}</span></p>
+        </div>
+        <p className="text-xs text-[#6B6552] mt-1">{farmer?.name} · {listing.pickupLocation}</p>
+        <div className="mt-2 flex items-center gap-2 flex-wrap">
+          <Badge tone="field">{listing.quantity} {listing.unit} left</Badge>
+          <Badge tone="clay">{fresh.label}</Badge>
+          {farmer?.verified && <Badge tone="gray"><ShieldCheck size={11} /> Verified</Badge>}
+        </div>
+        {farmer && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <RatingStars rating={farmer.rating} />
+            <span className="text-xs text-[#8A8567]">{farmer.rating} ({farmer.reviews})</span>
+          </div>
+        )}
+        <MatchMeter matchInfo={matchInfo} />
+        <Button size="sm" variant="secondary" className="w-full mt-3 group">View Details <ChevronRight size={14} className="transition-transform group-hover:translate-x-0.5" /></Button>
+      </div>
+    </Card>
+  );
+}
+
+function FilterPanel({ filters, setFilters }) {
+  const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
+  return (
+    <Card className="p-4 space-y-4">
+      <div className="flex items-center gap-2 font-bold text-[#233123]"><Filter size={16} /> Filters</div>
+      <Select label="Category" options={["All", ...CATEGORIES]} value={filters.category} onChange={set("category")} />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Min Price (₹)" type="number" value={filters.minPrice} onChange={set("minPrice")} placeholder="0" />
+        <Input label="Max Price (₹)" type="number" value={filters.maxPrice} onChange={set("maxPrice")} placeholder="100" />
+      </div>
+      <Input label="Max Distance (km)" type="number" value={filters.maxDistance} onChange={set("maxDistance")} placeholder="50" />
+      <Input label="Min Quantity Needed" type="number" value={filters.minQty} onChange={set("minQty")} placeholder="0" />
+      <Select label="Availability" options={["All", "Available", "Reserved"]} value={filters.availability} onChange={set("availability")} />
+    </Card>
+  );
+}
+
+function BuyerDashboard({ db, go, openListing }) {
+  const [query, setQuery] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({ category: "All", minPrice: "", maxPrice: "", maxDistance: "", minQty: "", availability: "All" });
+
+  const ranked = useMemo(() => {
+    return db.listings
+      .filter((l) => filters.category === "All" || l.category === filters.category)
+      .filter((l) => filters.availability === "All" || l.status === filters.availability)
+      .filter((l) => !filters.minPrice || l.pricePerUnit >= Number(filters.minPrice))
+      .filter((l) => !filters.maxPrice || l.pricePerUnit <= Number(filters.maxPrice))
+      .filter((l) => !filters.minQty || l.quantity >= Number(filters.minQty))
+      .map((l) => ({ listing: l, match: scoreListing(l, query, BUYER_LOCATION) }))
+      .filter((x) => !filters.maxDistance || x.match.dist <= Number(filters.maxDistance))
+      .sort((a, b) => b.match.score - a.match.score);
+  }, [db.listings, query, filters]);
+
+  const bestId = ranked[0]?.listing.id;
+
+  return (
+    <div>
+      <PageHeader title="Find fresh produce near you 🌱" subtitle={`Showing produce near ${BUYER_LOCATION.label}`} />
+      <div className="px-5 md:px-8 flex gap-3 mb-2">
+        <div className="relative flex-1">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9C9578]" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tomatoes, onions, wheat…" className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#DCD5C0] bg-white text-sm outline-none focus:ring-2 focus:ring-[#8FBF6B]" />
+        </div>
+        <button onClick={() => setShowFilters(!showFilters)} className="md:hidden px-4 rounded-xl border border-[#DCD5C0] bg-white flex items-center gap-1.5 text-sm font-semibold"><Filter size={15} /> Filters</button>
+      </div>
+
+      <div className="px-5 md:px-8 mt-5 grid md:grid-cols-[260px_1fr] gap-6">
+        <div className={`${showFilters ? "block" : "hidden"} md:block`}>
+          <FilterPanel filters={filters} setFilters={setFilters} />
+        </div>
+        <div>
+          {query && ranked[0] && (
+            <Card className="p-3 mb-4 flex items-center gap-2 text-sm" style={{ background: "#FBEBD3" }}>
+              <Sparkles size={15} color="#8A5A17" />
+              <span className="text-[#8A5A17]"><b>Why this is a good match:</b> {ranked[0].match.dist.toFixed(1)} km away, competitive price, {freshnessLabel(ranked[0].listing.harvestDate).label.toLowerCase()}.</span>
+            </Card>
+          )}
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {ranked.map(({ listing, match }) => (
+              <ListingCardBuyer key={listing.id} listing={listing} isBestMatch={listing.id === bestId} matchInfo={match} onOpen={() => openListing(listing.id)} />
+            ))}
+          </div>
+          {ranked.length === 0 && <EmptyState icon={Search} title="No produce matches your filters" subtitle="Try widening your price range or distance." />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- LISTING DETAILS ---------------------------- */
+function ListingDetailsPage({ db, listingId, go, toast, buyer }) {
+  const listing = db.listings.find((l) => l.id === listingId);
+  const [showRequest, setShowRequest] = useState(false);
+  const [qty, setQty] = useState("");
+  const [pickupDate, setPickupDate] = useState("");
+  const [msg, setMsg] = useState("");
+
+  if (!listing) return <EmptyState title="Listing not found" cta={<Button onClick={() => go("buyerDashboard")}>Back to Browse</Button>} />;
+
+  const farmer = farmerOf(listing.farmerId);
+  const dist = haversineKm(BUYER_LOCATION, listing);
+  const fresh = freshnessLabel(listing.harvestDate);
+  const marketPrice = MARKET_PRICES[listing.cropName];
+
+  const sendRequest = () => {
+    if (!qty) { toast("Enter the quantity you need.", "error"); return; }
+    db.addOrder({ listingId: listing.id, buyerId: buyer.id, farmerId: listing.farmerId, quantityRequested: Number(qty), unit: listing.unit, message: msg, pickupDate });
+    setShowRequest(false);
+    toast("Order request sent successfully! The farmer will review your request.");
+    go("myOrders");
+  };
+
+  return (
+    <div className="px-5 md:px-8 py-6 max-w-4xl">
+      <button onClick={() => go("buyerDashboard")} className="flex items-center gap-1 text-sm text-[#6B6552] mb-4 font-semibold"><ChevronLeft size={16} /> Back to Browse</button>
+      <div className="grid md:grid-cols-2 gap-8">
+        <img src={listing.photoUrl} alt={listing.cropName} className="rounded-2xl w-full h-72 object-cover" />
+        <div>
+          <div className="flex items-start justify-between">
+            <h1 className="text-2xl font-extrabold text-[#233123]">{listing.cropName}</h1>
+            <Badge tone={listing.status === "Available" ? "field" : "harvest"}>{listing.status}</Badge>
+          </div>
+          <p className="text-3xl font-extrabold mt-2" style={{ color: T.field }}>₹{listing.pricePerUnit}<span className="text-base font-medium text-[#8A8567]">/{listing.unit}</span></p>
+
+          <div className="mt-4 flex items-center gap-2">
+            <div className="w-9 h-9 rounded-full bg-[#E7F1E4] flex items-center justify-center font-bold text-sm" style={{ color: T.fieldDark }}>{farmer?.name[0]}</div>
+            <div>
+              <p className="text-sm font-semibold text-[#233123]">{farmer?.name} {farmer?.verified && <ShieldCheck size={13} className="inline text-[#3F6B3E] ml-0.5" />}</p>
+              <div className="flex items-center gap-1"><RatingStars rating={farmer?.rating || 0} /><span className="text-xs text-[#8A8567]">({farmer?.reviews})</span></div>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+            <div><p className="text-[#8A8567]">Available Quantity</p><p className="font-semibold text-[#233123]">{listing.quantity} {listing.unit}</p></div>
+            <div><p className="text-[#8A8567]">Harvest Date</p><p className="font-semibold text-[#233123]">{fresh.label}</p></div>
+            <div><p className="text-[#8A8567]">Pickup Location</p><p className="font-semibold text-[#233123] flex items-center gap-1"><MapPin size={13} />{listing.pickupLocation}</p></div>
+            <div><p className="text-[#8A8567]">Distance</p><p className="font-semibold text-[#233123]">{dist.toFixed(1)} km away</p></div>
+          </div>
+
+          <p className="mt-5 text-sm text-[#4A4636]">{listing.description}</p>
+
+          {marketPrice && (
+            <Card className="mt-5 p-4">
+              <p className="text-xs font-bold text-[#8A8567] uppercase tracking-wide">Fair Price Check</p>
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <span className="text-[#6B6552]">Local Average</span><span className="font-semibold">₹{marketPrice}/{listing.unit}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm mt-1">
+                <span className="text-[#6B6552]">Farmer Price</span><span className="font-semibold">₹{listing.pricePerUnit}/{listing.unit}</span>
+              </div>
+              {listing.pricePerUnit < marketPrice && <Badge tone="field" className="mt-2">Good Value</Badge>}
+              <p className="text-[11px] text-[#9C9578] mt-2">Informational comparison only — not a guaranteed market price.</p>
+            </Card>
+          )}
+
+          <div className="mt-6 flex gap-3">
+            <Button size="lg" onClick={() => setShowRequest(true)} disabled={listing.status !== "Available"}>Request Order</Button>
+            <Button size="lg" variant="secondary" onClick={() => go("messages")}><MessageCircle size={16} /> Contact Farmer</Button>
+          </div>
+        </div>
+      </div>
+
+      <Modal open={showRequest} onClose={() => setShowRequest(false)} title="Request Order">
+        <div className="space-y-4">
+          <Input label={`Quantity Required (${listing.unit})`} type="number" placeholder="50" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Input label="Preferred Pickup Date" type="date" value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} />
+          <TextArea label="Message to Farmer" rows={3} placeholder="I need 50 kg tomatoes for my restaurant." value={msg} onChange={(e) => setMsg(e.target.value)} />
+          <Button className="w-full" onClick={sendRequest}><Send size={15} /> Send Request</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+/* ---------------------------- FARMER ORDER REQUESTS ---------------------------- */
+function FarmerOrdersPage({ db, farmer, toast }) {
+  const requests = db.orders.filter((o) => o.farmerId === farmer.id);
+  const confirm = (o) => {
+    db.updateOrderStatus(o.id, "Confirmed");
+    db.adjustQuantity(o.listingId, -o.quantityRequested);
+    toast(`Order confirmed for ${o.quantityRequested} ${o.unit}.`);
+  };
+  const decline = (o) => { db.updateOrderStatus(o.id, "Declined"); toast("Request declined.", "error"); };
+
+  return (
+    <div>
+      <PageHeader title="Order Requests" subtitle={`${requests.filter((o) => o.status === "Pending").length} pending review`} />
+      <div className="px-5 md:px-8 space-y-3">
+        {requests.map((o) => {
+          const listing = db.listings.find((l) => l.id === o.listingId);
+          return (
+            <Card key={o.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <img src={listing?.photoUrl} alt="" className="w-16 h-16 rounded-xl object-cover shrink-0" />
+              <div className="flex-1">
+                <p className="font-bold text-[#233123]">{CURRENT_BUYER.name} · {listing?.cropName}</p>
+                <p className="text-sm text-[#6B6552]">Requested {o.quantityRequested} {o.unit} · Pickup {o.pickupDate || "flexible"}</p>
+                {o.message && <p className="text-sm text-[#4A4636] mt-1 italic">"{o.message}"</p>}
+                <p className="text-xs text-[#8A8567] mt-1">Received {o.createdAt}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {o.status === "Pending" ? (
+                  <>
+                    <Button size="sm" onClick={() => confirm(o)}><CheckCircle2 size={14} /> Confirm</Button>
+                    <Button size="sm" variant="danger" onClick={() => decline(o)}><XCircle size={14} /> Decline</Button>
+                  </>
+                ) : (
+                  <Badge tone={o.status === "Confirmed" ? "field" : o.status === "Completed" ? "field" : "red"}>{o.status}</Badge>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+        {requests.length === 0 && <EmptyState title="No order requests right now." subtitle="Buyers will appear here once they request your produce." />}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- BUYER: MY ORDERS ---------------------------- */
+function BuyerOrdersPage({ db, buyer, toast }) {
+  const mine = db.orders.filter((o) => o.buyerId === buyer.id);
+  const [rateFor, setRateFor] = useState(null);
+  const [stars, setStars] = useState(5);
+  const [review, setReview] = useState("");
+
+  const submitRating = () => {
+    db.rateOrder(rateFor.id, stars, review);
+    toast("Thanks for your review!");
+    setRateFor(null);
+    setReview("");
+  };
+
+  return (
+    <div>
+      <PageHeader title="My Orders" subtitle="Track requests from send to pickup." />
+      <div className="px-5 md:px-8 space-y-4">
+        {mine.map((o) => {
+          const listing = db.listings.find((l) => l.id === o.listingId);
+          const farmer = farmerOf(o.farmerId);
+          return (
+            <Card key={o.id} className="p-5">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <img src={listing?.photoUrl} alt="" className="w-12 h-12 rounded-lg object-cover" />
+                  <div>
+                    <p className="font-bold text-[#233123]">{listing?.cropName} · {o.quantityRequested} {o.unit}</p>
+                    <p className="text-xs text-[#8A8567]">from {farmer?.name}</p>
+                  </div>
+                </div>
+                {o.status === "Completed" && !o.buyerRated && <Button size="sm" onClick={() => setRateFor(o)}><Star size={13} /> Rate Farmer</Button>}
+                {o.buyerRated && <div className="flex items-center gap-1"><RatingStars rating={o.rating} /></div>}
+              </div>
+              <div className="mt-4"><StatusTracker status={o.status} /></div>
+            </Card>
+          );
+        })}
+        {mine.length === 0 && <EmptyState icon={ClipboardList} title="No orders yet" subtitle="Browse produce and send your first request." />}
+      </div>
+
+      <Modal open={!!rateFor} onClose={() => setRateFor(null)} title="Rate this farmer">
+        <div className="space-y-4">
+          <div className="flex justify-center gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} onClick={() => setStars(n)}><Star size={28} fill={n <= stars ? T.harvest : "none"} color={T.harvest} /></button>
+            ))}
+          </div>
+          <TextArea label="Review" rows={3} placeholder="Fresh produce and good communication." value={review} onChange={(e) => setReview(e.target.value)} />
+          <Button className="w-full" onClick={submitRating}><ThumbsUp size={15} /> Submit Review</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+/* ---------------------------- MESSAGES ---------------------------- */
+function MessagesPage({ db, role, farmer }) {
+  const threads = FARMERS.filter((f) => role !== "farmer" || f.id === farmer?.id);
+  const [active, setActive] = useState(role === "farmer" ? farmer?.id : "f1");
+  const [text, setText] = useState("");
+  const msgs = db.messages[active] || [];
+  const me = role === "farmer" ? "farmer" : "buyer";
+  const other = role === "farmer" ? "buyer" : "farmer";
+
+  const send = () => {
+    if (!text.trim()) return;
+    db.sendMessage(active, me, text.trim());
+    setText("");
+  };
+
+  return (
+    <div>
+      <PageHeader title="Messages" />
+      <div className="px-5 md:px-8 grid md:grid-cols-[240px_1fr] gap-5 h-[70vh]">
+        <Card className="p-2 overflow-y-auto hidden md:block">
+          {threads.map((f) => (
+            <button key={f.id} onClick={() => setActive(f.id)} className={`w-full text-left p-3 rounded-xl flex items-center gap-3 ${active === f.id ? "bg-[#F6F1E4]" : "hover:bg-[#FAF8F0]"}`}>
+              <div className="w-9 h-9 rounded-full bg-[#E7F1E4] flex items-center justify-center font-bold text-xs" style={{ color: T.fieldDark }}>{f.name[0]}</div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#233123] truncate">{role === "farmer" ? CURRENT_BUYER.name : f.name}</p>
+                <p className="text-xs text-[#8A8567] truncate">{(db.messages[f.id] || [])[0]?.text || "Say hello 👋"}</p>
+              </div>
+            </button>
+          ))}
+        </Card>
+        <Card className="flex flex-col p-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {msgs.map((m, i) => (
+              <div key={i} className={`flex ${m.from === me ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-sm ${m.from === me ? "text-white rounded-br-sm" : "bg-[#F6F1E4] text-[#233123] rounded-bl-sm"}`} style={m.from === me ? { background: T.field } : {}}>
+                  {m.text}
+                  <div className={`text-[10px] mt-1 ${m.from === me ? "text-white/70" : "text-[#9C9578]"}`}>{m.time}</div>
+                </div>
+              </div>
+            ))}
+            {msgs.length === 0 && <EmptyState icon={MessageCircle} title="No messages yet." subtitle="Start the conversation below." />}
+          </div>
+          <div className="p-3 border-t border-[#EFE9D6] flex gap-2">
+            <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Type a message…" className="flex-1 rounded-xl border border-[#DCD5C0] px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#8FBF6B]" />
+            <Button onClick={send}><Send size={15} /></Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- PROFILE ---------------------------- */
+function ProfilePage({ user, role }) {
+  return (
+    <div>
+      <PageHeader title="Profile" />
+      <div className="px-5 md:px-8 max-w-lg">
+        <Card className="p-6 text-center">
+          <div className="w-16 h-16 mx-auto rounded-full bg-[#E7F1E4] flex items-center justify-center font-extrabold text-xl" style={{ color: T.fieldDark }}>{user.name[0]}</div>
+          <p className="mt-3 font-bold text-lg text-[#233123]">{user.name}</p>
+          <Badge tone="field">{role === "farmer" ? "👨‍🌾 Farmer" : "🛒 Buyer"}</Badge>
+          <p className="text-sm text-[#6B6552] mt-2 flex items-center justify-center gap-1"><MapPin size={13} /> {user.location}</p>
+          {role === "farmer" && (
+            <div className="mt-4 flex items-center justify-center gap-1.5">
+              <RatingStars rating={user.rating} /><span className="text-sm text-[#8A8567]">{user.rating} ({user.reviews} reviews)</span>
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- ADMIN DASHBOARD ---------------------------- */
+function AdminDashboard({ db }) {
+  const stats = [
+    ["Total Users", FARMERS.length + 1, Users],
+    ["Farmers", FARMERS.length, Sprout],
+    ["Buyers", 1, ShoppingBasket],
+    ["Active Listings", db.listings.filter((l) => l.status === "Available").length, Package],
+    ["Orders", db.orders.length, ClipboardList],
+    ["Pending Verification", FARMERS.filter((f) => !f.verified).length, ShieldCheck],
+  ];
+  return (
+    <div>
+      <PageHeader title="Admin Overview" subtitle="Marketplace health at a glance" />
+      <div className="px-5 md:px-8 grid grid-cols-2 lg:grid-cols-3 gap-4">
+        {stats.map(([label, val, Icon]) => (
+          <Card key={label} className="p-4 hover:-translate-y-0.5 hover:shadow-md transition-all">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center mb-3" style={{ background: "#E7F1E4" }}><Icon size={16} color={T.field} /></div>
+            <p className="text-2xl" style={{ fontFamily: fontFace.display, fontWeight: 700, color: T.bark }}>{val}</p>
+            <p className="text-xs text-[#6B6552] mt-0.5">{label}</p>
+          </Card>
+        ))}
+      </div>
+
+      <div className="px-5 md:px-8 mt-8">
+        <h2 className="font-bold text-[#233123] mb-3">Farmer Verification</h2>
+        <Card className="divide-y divide-[#EFE9D6]">
+          {FARMERS.map((f) => (
+            <div key={f.id} className="p-4 flex items-center justify-between">
+              <div>
+                <p className="font-semibold text-[#233123]">{f.name}</p>
+                <p className="text-xs text-[#8A8567]">{f.location}</p>
+              </div>
+              {f.verified ? <Badge tone="field"><ShieldCheck size={11} /> Verified</Badge> : <Button size="sm">Verify</Button>}
+            </div>
+          ))}
+        </Card>
+      </div>
+
+      <div className="px-5 md:px-8 mt-8">
+        <h2 className="font-bold text-[#233123] mb-3">Disputes</h2>
+        <EmptyState icon={Gavel} title="No open disputes" subtitle="Escalated order issues will show up here." />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- ROOT APP ---------------------------- */
+export default function App() {
+  const [page, setPage] = useState("landing");
+  const [role, setRole] = useState(null);
+  const [activeListingId, setActiveListingId] = useState(null);
+  const [toast, setToastState] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const db = useMockDb();
+
+  const currentFarmer = role === "farmer" ? { ...FARMERS[0], location: FARMERS[0].location } : null;
+  const currentBuyer = CURRENT_BUYER;
+
+  const showToast = useCallback((text, type = "success") => {
+    setToastState({ text, type });
+    setTimeout(() => setToastState(null), 2800);
+  }, []);
+
+  const go = useCallback((target) => {
+    setLoading(true);
+    window.scrollTo?.({ top: 0 });
+    setTimeout(() => { setPage(target); setLoading(false); }, 180);
+  }, []);
+
+  const login = (r) => {
+    setRole(r);
+    go(r === "farmer" ? "farmerDashboard" : "buyerDashboard");
+  };
+  const logout = () => { setRole(null); go("landing"); };
+  const openListing = (id) => { setActiveListingId(id); go("listingDetails"); };
+
+  const badgeCount = role === "farmer" ? db.orders.filter((o) => o.farmerId === currentFarmer?.id && o.status === "Pending").length : 0;
+
+  let content = null;
+  if (page === "landing") content = <LandingPage go={go} />;
+  else if (page === "login") content = <LoginPage go={go} login={login} />;
+  else if (page === "signup") content = <SignupPage go={go} login={login} />;
+  else {
+    // authenticated shell
+    const effectiveRole = role || "buyer";
+    let inner = null;
+    if (page === "farmerDashboard") inner = <FarmerDashboard db={db} farmer={currentFarmer} go={go} />;
+    else if (page === "addProduce") inner = <AddProducePage db={db} farmer={currentFarmer} go={go} toast={showToast} />;
+    else if (page === "myListings") inner = <MyListingsPage db={db} farmer={currentFarmer} go={go} />;
+    else if (page === "farmerOrders") inner = <FarmerOrdersPage db={db} farmer={currentFarmer} toast={showToast} />;
+    else if (page === "buyerDashboard") inner = <BuyerDashboard db={db} go={go} openListing={openListing} />;
+    else if (page === "listingDetails") inner = <ListingDetailsPage db={db} listingId={activeListingId} go={go} toast={showToast} buyer={currentBuyer} />;
+    else if (page === "myOrders") inner = <BuyerOrdersPage db={db} buyer={currentBuyer} toast={showToast} />;
+    else if (page === "messages") inner = <MessagesPage db={db} role={effectiveRole} farmer={currentFarmer} />;
+    else if (page === "profile") inner = <ProfilePage user={effectiveRole === "farmer" ? currentFarmer : currentBuyer} role={effectiveRole} />;
+    else if (page === "admin") inner = <AdminDashboard db={db} />;
+    else inner = <FarmerDashboard db={db} farmer={currentFarmer} go={go} />;
+
+    content = (
+      <AppShell role={effectiveRole} page={page} go={go} onLogout={logout} badgeCount={badgeCount}>
+        {loading ? (
+          <div className="px-5 md:px-8 py-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}
+          </div>
+        ) : inner}
+      </AppShell>
+    );
+  }
+
+  return (
+    <div className="font-sans" style={{ fontFamily: fontFace.body }}>
+      <style>{`
+        @import url('${FONT_LINK}');
+        @keyframes slideup { from { transform: translateY(12px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+        @keyframes fadeUp { from { transform: translateY(16px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+        ::selection { background: ${T.sprout}66; }
+        button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${T.field}; outline-offset: 2px; }
+      `}</style>
+      {content}
+      <Toast toast={toast} />
+      {/* Demo helper: quick role switch, mirrors the hackathon demo flow in the spec */}
+      {role && (
+        <div className="fixed top-3 right-3 z-50 hidden lg:flex items-center gap-2 bg-white shadow-md rounded-full px-3 py-1.5 border border-[#EFE9D6]">
+          <span className="text-xs text-[#8A8567]">Demo:</span>
+          <button onClick={() => login("farmer")} className={`text-xs font-semibold px-2 py-1 rounded-full ${role === "farmer" ? "bg-[#E7F1E4] text-[#2E5230]" : "text-[#8A8567]"}`}>Farmer</button>
+          <button onClick={() => login("buyer")} className={`text-xs font-semibold px-2 py-1 rounded-full ${role === "buyer" ? "bg-[#E7F1E4] text-[#2E5230]" : "text-[#8A8567]"}`}>Buyer</button>
+          <button onClick={() => go("admin")} className={`text-xs font-semibold px-2 py-1 rounded-full ${page === "admin" ? "bg-[#E7F1E4] text-[#2E5230]" : "text-[#8A8567]"}`}>Admin</button>
+        </div>
+      )}
+    </div>
+  );
+}
